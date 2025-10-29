@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from advertisements.models import Advertisement
+from advertisements.models import Advertisement, AdvertisementStatusChoices
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -23,7 +23,8 @@ class AdvertisementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Advertisement
         fields = ('id', 'title', 'description', 'creator',
-                  'status', 'created_at', )
+                  'status', 'created_at', 'updated_at')
+        read_only_fields = ('creator', 'created_at', 'updated_at')
 
     def create(self, validated_data):
         """Метод для создания"""
@@ -41,5 +42,21 @@ class AdvertisementSerializer(serializers.ModelSerializer):
         """Метод для валидации. Вызывается при создании и обновлении."""
 
         # TODO: добавьте требуемую валидацию
+        if self.instance is None:
+            user = self.context['request'].user
+            if (data.get('status') == AdvertisementStatusChoices.OPEN and
+                Advertisement.objects.filter(
+                    creator=user,
+                    status=AdvertisementStatusChoices.OPEN
+                    ).count() >= 10):
+                raise serializers.ValidationError(
+                    'Нельзя иметь больше 10 открытых объявлений.'
+                )
+
+        if 'status' in data and data['status'] not in AdvertisementStatusChoices.values:
+            raise serializers.ValidationError({
+                'status': f'Недопустимый статус. Допустимые значения: {
+                    ', '.join(AdvertisementStatusChoices.values)}'
+            })
 
         return data
